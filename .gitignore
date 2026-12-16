@@ -6,3 +6,5 @@ node_modules/
 next-env.d.ts
 public/media/
 *.tsbuildinfo
+.vercel
+.env*
