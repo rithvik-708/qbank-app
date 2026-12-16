@@ -92,7 +92,7 @@ export default function BlockBuilder({ decks, facets }: { decks: Deck[]; facets:
   }
 
   return (
-    <form onSubmit={start} className="card space-y-5 p-5">
+    <form id="create" onSubmit={start} className="card scroll-mt-16 space-y-5 p-5">
       <h2 className="font-semibold">Create a Block</h2>
 
       <label className="block space-y-1">

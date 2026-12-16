@@ -14,7 +14,7 @@
 }
 
 body {
-  @apply bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased;
+  @apply bg-slate-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased;
 }
 
 /* Persistent stem highlights (CSS Custom Highlight API) */
@@ -45,11 +45,24 @@ body {
 .md tbody tr:nth-child(even) { @apply bg-zinc-50 dark:bg-zinc-900; }
 .md .table-wrap { @apply overflow-x-auto; }
 
+@layer components {
 .btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
 }
-.btn-primary { @apply bg-sky-600 text-white hover:bg-sky-500; }
+.btn-primary { @apply bg-[#1c5fae] text-white hover:bg-[#174f92] dark:bg-sky-600 dark:hover:bg-sky-500; }
 .btn-ghost { @apply hover:bg-zinc-200/70 dark:hover:bg-zinc-800; }
 .btn-outline { @apply border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800; }
-.card { @apply rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900; }
+.card { @apply rounded-lg border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none; }
 .input { @apply rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900; }
+}
+
+/* App shell: room for the fixed left sidebar (icons only on tablets, full on desktop) */
+@media (min-width: 768px) { body:has(.qb-sidebar) { padding-left: 4rem; } }
+@media (min-width: 1024px) { body:has(.qb-sidebar) { padding-left: 15rem; } }
+
+/* Exam interface */
+@layer components {
+.qb-bar { @apply bg-[#14325c] text-white dark:bg-zinc-900; }
+.qb-bar .btn:hover:not(:disabled) { @apply bg-white/10; }
+.qb-tool { @apply flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[11px] leading-none text-white/90 hover:bg-white/10 disabled:opacity-40; }
+}

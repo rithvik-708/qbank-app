@@ -7,12 +7,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Dark by default; a saved "light" preference is applied before paint.
-const themeScript = `try{if(localStorage.getItem('qb-theme')==='light')document.documentElement.classList.remove('dark')}catch(e){}`;
+// Light by default; a saved "dark" preference is applied before paint.
+const themeScript = `try{if(localStorage.getItem('qb-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

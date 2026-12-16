@@ -30,9 +30,9 @@ export default async function ExamsPage() {
   return (
     <>
       <AppNav user={user} />
-      <main className="mx-auto grid max-w-6xl gap-6 p-6 lg:grid-cols-[1fr_360px]">
+      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-6 lg:grid-cols-[1fr_360px]">
         <section className="space-y-3">
-          <h1 className="text-xl font-semibold">Practice Exams</h1>
+          <h2 className="text-lg font-semibold">About practice exams</h2>
           <p className="text-sm text-zinc-500">
             A fixed exam: several timed blocks taken in order, with no tutor mode and no repeated questions. You get a score report at the end.
           </p>

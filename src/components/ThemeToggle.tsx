@@ -17,7 +17,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
   }
 
   return (
-    <button type="button" onClick={toggle} className={`btn btn-ghost ${className}`} title="Toggle light/dark theme" aria-label="Toggle theme">
+    <button type="button" onClick={toggle} className={`btn ${className || "btn-ghost"}`} title="Toggle light/dark theme" aria-label="Toggle theme">
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
   );

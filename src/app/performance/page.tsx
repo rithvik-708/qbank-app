@@ -60,7 +60,6 @@ export default async function PerformancePage() {
     <>
       <AppNav user={user} />
       <main className="mx-auto max-w-6xl space-y-6 p-6">
-        <h1 className="text-xl font-semibold">Performance</h1>
         <section className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
           {tiles.map(([k, v, sub]) => (
             <div key={k} className="card p-4">

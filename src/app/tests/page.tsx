@@ -18,8 +18,7 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
       <AppNav user={user} />
       <main className="mx-auto max-w-4xl space-y-4 p-6">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-semibold">Previous Tests</h1>
-          <span className="text-sm text-zinc-500">{total} in total</span>
+          <span className="text-sm text-zinc-500">{total} test{total === 1 ? "" : "s"} in total</span>
           <Link className="btn btn-primary ml-auto" href="/dashboard">New block</Link>
         </div>
         <section className="card p-4">

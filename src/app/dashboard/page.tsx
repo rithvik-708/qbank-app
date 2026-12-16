@@ -54,7 +54,7 @@ export default async function Dashboard() {
           ))}
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
           <BlockBuilder decks={decks} facets={facets} />
 
           <div className="space-y-6">

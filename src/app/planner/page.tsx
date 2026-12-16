@@ -15,7 +15,7 @@ export default async function PlannerPage() {
   return (
     <>
       <AppNav user={user} />
-      <main className="mx-auto grid max-w-6xl gap-6 p-6 lg:grid-cols-[340px_1fr]">
+      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-6 lg:grid-cols-[340px_1fr]">
         <PlanForm plan={plan} />
         <section className="space-y-4">
           <h1 className="text-xl font-semibold">Study schedule</h1>

@@ -170,7 +170,6 @@ export default function FlashcardsApp({ decks, reviewedToday, streak }: { decks:
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">Flashcards</h1>
         <span className="flex items-center gap-1 text-sm text-zinc-500"><Flame className="h-4 w-4 text-orange-500" /> {streak}-day streak · {reviewedToday} reviewed today</span>
         <button className="btn btn-outline ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New card</button>
         <button className="btn btn-primary" disabled={!totalDue} onClick={() => setStudying(null)}><Play className="h-4 w-4" /> Study all due ({totalDue})</button>

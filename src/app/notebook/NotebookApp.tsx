@@ -130,10 +130,10 @@ export default function NotebookApp({ initialNoteId }: { initialNoteId: number |
   );
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-4 p-6 md:grid-cols-[220px_280px_1fr]">
+    <main className="mx-auto grid max-w-6xl grid-cols-1 gap-4 p-6 md:grid-cols-[220px_280px_1fr]">
       <aside className="space-y-1">
         <div className="mb-2 flex items-center">
-          <h1 className="font-semibold">Notebook</h1>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Folders</h2>
           <button className="btn btn-ghost ml-auto p-1" onClick={() => void newFolder()} title="New folder"><FolderPlus className="h-4 w-4" /></button>
         </div>
         {scopeBtn("all", "All notes", <Library className="h-4 w-4" />)}
