@@ -25,7 +25,8 @@ body {
 
 /* Markdown content */
 .md {
-  @apply leading-relaxed text-[15px];
+  @apply leading-relaxed;
+  font-size: var(--qb-font, 15px);
 }
 .md p { @apply my-3; }
 .md h1, .md h2, .md h3, .md h4 { @apply font-semibold mt-5 mb-2; }

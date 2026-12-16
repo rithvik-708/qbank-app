@@ -13,6 +13,7 @@ const STATUSES = [
   ["unused", "Unused"],
   ["incorrect", "Incorrect"],
   ["flagged", "Flagged"],
+  ["omitted", "Omitted"],
 ] as const;
 
 function MultiSelect({ title, items, selected, onChange }: {
@@ -140,7 +141,7 @@ export default function BlockBuilder({ decks, facets }: { decks: Deck[]; facets:
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">Number of questions</legend>
+        <legend className="mb-2 text-sm font-medium">Number of questions <span className="font-normal text-zinc-500">(up to 40)</span></legend>
         <div className="flex flex-wrap items-center gap-1.5">
           {COUNTS.map((c) => (
             <button type="button" key={c} onClick={() => { setCount(c); setCustom(false); }}
@@ -148,8 +149,8 @@ export default function BlockBuilder({ decks, facets }: { decks: Deck[]; facets:
           ))}
           <button type="button" onClick={() => setCustom(true)} className={`btn ${custom ? "btn-primary" : "btn-outline"}`}>Custom</button>
           {custom && (
-            <input type="number" min={1} max={200} className="input w-24 py-1" value={count}
-              onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} />
+            <input type="number" min={1} max={40} className="input w-24 py-1" value={count}
+              onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
           )}
         </div>
       </fieldset>

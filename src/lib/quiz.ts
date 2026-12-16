@@ -1,11 +1,12 @@
 import "server-only";
 import { query } from "./db";
-import type { Attempt, Question, QuizSession } from "./types";
+import type { AnswerStats, Attempt, Question, QuizSession } from "./types";
 
 export async function getSession(sessionId: string, user: string): Promise<QuizSession | null> {
   if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return null;
   const rows = await query<QuizSession>(
-    `SELECT id, user_id, deck_id, mode, question_ids, duration_sec, started_at, completed_at
+    `SELECT id, user_id, deck_id, mode, question_ids, duration_sec, started_at, completed_at,
+            COALESCE(kind, 'block') AS kind, exam_id, block_no, COALESCE(scratchpad, '') AS scratchpad
        FROM quiz_sessions WHERE id = $1 AND user_id = $2`,
     [sessionId, user],
   );
@@ -43,4 +44,34 @@ export function redactForTimed(q: Question): Question {
     explanation_md: null,
     media_json: (q.media_json ?? []).filter((m) => m.placement === "stem"),
   };
+}
+
+/** A running timed block must not tell the client whether an answer was right. */
+export function hideCorrectness(session: QuizSession): boolean {
+  return session.mode === "timed" && !session.completed_at;
+}
+
+export function redactAttempt<T extends { is_correct?: boolean | null }>(a: T): T {
+  return { ...a, is_correct: null };
+}
+
+/** How often each option was chosen: every user's latest answer per question. */
+export async function answerStats(questionIds: number[]): Promise<Record<number, AnswerStats>> {
+  if (!questionIds.length) return {};
+  const rows = await query<{ question_id: number; label: string; n: number }>(
+    `SELECT question_id, TRIM(selected_label) AS label, COUNT(*)::int AS n FROM (
+       SELECT DISTINCT ON (user_id, question_id) user_id, question_id, selected_label
+         FROM user_attempts
+        WHERE question_id = ANY($1::int[]) AND selected_label IS NOT NULL
+        ORDER BY user_id, question_id, attempted_at DESC
+     ) latest GROUP BY 1, 2`,
+    [questionIds],
+  );
+  const out: Record<number, AnswerStats> = {};
+  for (const r of rows) {
+    const s = (out[r.question_id] ??= { total: 0, counts: {} });
+    s.counts[r.label] = r.n;
+    s.total += r.n;
+  }
+  return out;
 }

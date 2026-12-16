@@ -3,14 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BarChart3, Check, ChevronLeft, ChevronRight, Clock, FlaskConical, Flag, PanelLeftClose, PanelLeftOpen, Square, X, XCircle,
+  AArrowDown, AArrowUp, BarChart3, Calculator as CalculatorIcon, Check, ChevronLeft, ChevronRight, Clock, FlaskConical, Flag,
+  Maximize, Minimize, NotebookPen, PanelLeftClose, PanelLeftOpen, Square, Target, X, XCircle,
 } from "lucide-react";
+import Calculator from "@/components/Calculator";
+import FlashcardDialog, { type CardDraft } from "@/components/FlashcardDialog";
+import SaveToNotebookDialog from "@/components/SaveToNotebookDialog";
+import Scratchpad from "@/components/Scratchpad";
+import SelectionActions from "@/components/SelectionActions";
+import { splitObjective } from "@/lib/explanation";
 import HighlightableMarkdown from "@/components/HighlightableMarkdown";
 import ImageGallery from "@/components/ImageGallery";
 import LabValuesModal from "@/components/LabValuesModal";
 import Markdown from "@/components/Markdown";
 import ThemeToggle from "@/components/ThemeToggle";
-import type { Attempt, Highlight, Question } from "@/lib/types";
+import type { AnswerStats, Attempt, Highlight, Media, Question } from "@/lib/types";
 
 type Props = {
   sessionId: string;
@@ -20,7 +27,14 @@ type Props = {
   questions: Question[];
   attempts: Attempt[];
   initialIndex: number;
+  scratchpad: string;
+  stats: Record<number, AnswerStats>;
+  examId: string | null;
 };
+
+const FONT_KEY = "qb-font-px";
+const FONT_MIN = 13;
+const FONT_MAX = 20;
 
 type PatchBody = {
   selectedLabel?: string | null;
@@ -48,7 +62,9 @@ function fmt(sec: number) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-export default function QuizRunner({ sessionId, mode, durationSec, review, questions, attempts: initial, initialIndex }: Props) {
+export default function QuizRunner({
+  sessionId, mode, durationSec, review, questions, attempts: initial, initialIndex, scratchpad, stats: initialStats, examId,
+}: Props) {
   const router = useRouter();
   const [idx, setIdx] = useState(initialIndex);
   const [attempts, setAttempts] = useState<Record<number, Attempt>>(() =>
@@ -58,6 +74,14 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
   const [railOpen, setRailOpen] = useState(true);
   const [leftPct, setLeftPct] = useState(50);
   const [labsOpen, setLabsOpen] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [padOpen, setPadOpen] = useState(false);
+  const [padText, setPadText] = useState(scratchpad);
+  const [stats, setStats] = useState(initialStats);
+  const [fontPx, setFontPx] = useState(15);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [noteSnippet, setNoteSnippet] = useState<string | null>(null);
+  const [cardDraft, setCardDraft] = useState<CardDraft | null>(null);
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -91,6 +115,7 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
         const data = await res.json().catch(() => null);
         if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
         // Server is authoritative for the answer and its correctness; local state for the rest.
+        if (data?.stats) setStats((prev) => ({ ...prev, [questionId]: data.stats }));
         if (data?.attempt && "selectedLabel" in body) {
           setAttempts((prev) => ({
             ...prev,
@@ -190,7 +215,7 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
   const endBlock = useCallback(
     async (auto = false) => {
       if (review) {
-        router.push(`/quiz/${sessionId}/review`);
+        router.push(examId ? `/exams/${examId}` : `/quiz/${sessionId}/review`);
         return;
       }
       const unanswered = questions.filter((x) => !attempts[x.id]?.selected_label).length;
@@ -198,15 +223,16 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
       setEnding(true);
       flushTime(qidRef.current);
       const res = await fetch(`/api/sessions/${sessionId}/complete`, { method: "POST" });
+      const done = await res.json().catch(() => null);
       if (!res.ok) {
         setEnding(false);
         setError("Couldn't end the block. Try again.");
         return;
       }
-      router.push(`/quiz/${sessionId}/review`);
+      router.push(done?.url ?? `/quiz/${sessionId}/review`);
       router.refresh();
     },
-    [review, questions, attempts, flushTime, sessionId, router],
+    [review, questions, attempts, flushTime, sessionId, router, examId],
   );
 
   // ─── timer ───
@@ -239,6 +265,7 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
     const t = e.target as HTMLElement | null;
     if (e.ctrlKey || e.metaKey || e.altKey || labsOpen) return;
     if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+    if (document.querySelector("[data-qb-dialog]") || t?.closest?.("[data-qb-panel]")) return;
     if (document.querySelector(".yarl__root")) return; // lightbox owns the keyboard
     const k = e.key;
     if (k === "ArrowRight") return go(idx + 1);
@@ -258,6 +285,27 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
     return () => window.removeEventListener("keydown", h);
   }, []);
 
+  // ─── font size + full screen ───
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(FONT_KEY));
+    if (saved >= FONT_MIN && saved <= FONT_MAX) setFontPx(saved);
+    const onFs = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+  const changeFont = (d: number) =>
+    setFontPx((px) => {
+      const next = Math.min(FONT_MAX, Math.max(FONT_MIN, px + d));
+      try {
+        localStorage.setItem(FONT_KEY, String(next));
+      } catch {}
+      return next;
+    });
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
   // ─── resizable split ───
   function startDrag(e: React.PointerEvent) {
     e.preventDefault();
@@ -276,6 +324,15 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
   const stemMedia = media.filter((m) => m.placement === "stem");
   const explMedia = media.filter((m) => m.placement !== "stem");
   const correctLabel = q.options_json.find((o) => o.is_correct)?.label;
+  const qStats = revealed ? stats[q.id] : undefined;
+  const { body: explanationBody, objective } = splitObjective(q.explanation_md);
+  const source = {
+    questionId: q.id,
+    label: `Question ${q.external_qid ?? q.id}`,
+    href: `/quiz/${sessionId}?q=${idx + 1}`,
+    subject: q.subject,
+  };
+  const imageMd = (m: Media) => `![${m.caption || "Exhibit"}](${m.url})${m.caption ? `\n\n*${m.caption}*` : ""}`;
 
   return (
     <div className="flex h-screen flex-col">
@@ -316,7 +373,22 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
         </div>
 
         <button className="btn hover:bg-white/10" onClick={() => setLabsOpen(true)} title="Lab values">
-          <FlaskConical className="h-4 w-4" /> <span className="hidden sm:inline">Lab Values</span>
+          <FlaskConical className="h-4 w-4" /> <span className="hidden xl:inline">Lab Values</span>
+        </button>
+        <button className={`btn hover:bg-white/10 ${calcOpen ? "bg-white/15" : ""}`} onClick={() => setCalcOpen((o) => !o)} title="Calculator">
+          <CalculatorIcon className="h-4 w-4" /> <span className="hidden xl:inline">Calculator</span>
+        </button>
+        <button className={`btn hover:bg-white/10 ${padOpen ? "bg-white/15" : ""}`} onClick={() => setPadOpen((o) => !o)} title="Scratchpad (notes for this block)">
+          <NotebookPen className="h-4 w-4" /> <span className="hidden xl:inline">Notes</span>
+        </button>
+        <button className="btn px-2 hover:bg-white/10" onClick={() => changeFont(-1)} disabled={fontPx <= FONT_MIN} title="Smaller text" aria-label="Smaller text">
+          <AArrowDown className="h-4 w-4" />
+        </button>
+        <button className="btn px-2 hover:bg-white/10" onClick={() => changeFont(1)} disabled={fontPx >= FONT_MAX} title="Larger text" aria-label="Larger text">
+          <AArrowUp className="h-4 w-4" />
+        </button>
+        <button className="btn px-2 hover:bg-white/10" onClick={toggleFullscreen} title={fullscreen ? "Exit full screen" : "Full screen"} aria-label="Toggle full screen">
+          {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
         </button>
         <ThemeToggle className="hover:bg-white/10" />
         <button className="btn bg-white/10 hover:bg-white/20" onClick={() => void endBlock()} disabled={ending}>
@@ -352,7 +424,7 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
         )}
 
         {/* ── split body ── */}
-        <div ref={splitRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden" style={{ ["--left" as string]: `${leftPct}%` }}>
+        <div ref={splitRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden" style={{ ["--left" as string]: `${leftPct}%`, ["--qb-font" as string]: `${fontPx}px`, fontSize: `${fontPx}px` }}>
           <section className="p-6 md:basis-[var(--left)] md:shrink-0 md:overflow-y-auto">
             <HighlightableMarkdown key={q.id} md={q.stem_md} highlights={a.highlights_json ?? []} onChange={setHighlights} />
             <ImageGallery media={stemMedia} />
@@ -395,6 +467,11 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
                       <span className={`flex-1 ${crossed ? "text-zinc-400 line-through" : ""}`}>
                         <span className="font-semibold">{o.label}.</span> {o.text}
                       </span>
+                      {qStats && qStats.total > 0 && (
+                        <span className="shrink-0 text-xs tabular-nums text-zinc-500" title={`${qStats.counts[o.label] ?? 0} of ${qStats.total} answers`}>
+                          {Math.round(((qStats.counts[o.label] ?? 0) / qStats.total) * 100)}%
+                        </span>
+                      )}
                       {revealed && o.label === correctLabel && <Check className="h-5 w-5 shrink-0 text-green-600" />}
                       {revealed && isSel && o.label !== correctLabel && <XCircle className="h-5 w-5 shrink-0 text-red-600" />}
                       <button
@@ -446,8 +523,28 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
                 {(q.subject || q.system_tag) && (
                   <p className="mb-2 text-xs uppercase tracking-wide text-zinc-500">{[q.subject, q.system_tag].filter(Boolean).join(" · ")}</p>
                 )}
-                {q.explanation_md ? <Markdown>{q.explanation_md}</Markdown> : <p className="text-zinc-500">No explanation available.</p>}
-                <ImageGallery media={explMedia} />
+                {qStats && qStats.total > 0 && (
+                  <p className="mb-3 text-xs text-zinc-500">
+                    {Math.round(((qStats.counts[correctLabel ?? ""] ?? 0) / qStats.total) * 100)}% of {qStats.total} answer{qStats.total === 1 ? "" : "s"} chose the correct option.
+                  </p>
+                )}
+                <SelectionActions onNotebook={setNoteSnippet} onFlashcard={(t) => setCardDraft({ back: t, deck: q.subject ?? undefined, questionId: q.id })}>
+                  {explanationBody ? <Markdown>{explanationBody}</Markdown> : !objective && <p className="text-zinc-500">No explanation available.</p>}
+                  {objective && (
+                    <div className="my-4 rounded-lg border border-sky-300 bg-sky-50 p-4 dark:border-sky-800 dark:bg-sky-950/40">
+                      <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-sky-800 dark:text-sky-300">
+                        <Target className="h-4 w-4" /> Educational objective
+                      </div>
+                      <Markdown>{objective}</Markdown>
+                    </div>
+                  )}
+                </SelectionActions>
+                <p className="mt-2 text-xs text-zinc-500">Select text in the explanation to save it to your Notebook or turn it into a flashcard.</p>
+                <ImageGallery
+                  media={explMedia}
+                  onNotebook={(m) => setNoteSnippet(imageMd(m))}
+                  onFlashcard={(m) => setCardDraft({ back: m.caption ?? "", imageUrl: m.url, deck: q.subject ?? undefined, questionId: q.id })}
+                />
               </div>
             )}
           </section>
@@ -455,6 +552,19 @@ export default function QuizRunner({ sessionId, mode, durationSec, review, quest
       </div>
 
       <LabValuesModal open={labsOpen} onClose={() => setLabsOpen(false)} />
+      {calcOpen && <Calculator onClose={() => setCalcOpen(false)} />}
+      {padOpen && (
+        <Scratchpad
+          sessionId={sessionId}
+          initial={padText}
+          onClose={(text) => {
+            setPadText(text);
+            setPadOpen(false);
+          }}
+        />
+      )}
+      {noteSnippet != null && <SaveToNotebookDialog snippet={noteSnippet} source={source} onClose={() => setNoteSnippet(null)} />}
+      {cardDraft && <FlashcardDialog draft={cardDraft} onClose={() => setCardDraft(null)} />}
     </div>
   );
 }

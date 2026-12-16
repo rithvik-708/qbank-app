@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check, Flag, X } from "lucide-react";
+import BreakdownTable, { breakdown } from "@/components/BreakdownTable";
 import ThemeToggle from "@/components/ThemeToggle";
 import { requireUser } from "@/lib/session";
 import { getSession, loadQuizData } from "@/lib/quiz";
@@ -10,52 +11,6 @@ export const dynamic = "force-dynamic";
 function fmt(sec: number) {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-type Bucket = { name: string; total: number; correct: number };
-
-function breakdown(rows: { key: string | null; correct: boolean }[]): Bucket[] {
-  const map = new Map<string, Bucket>();
-  for (const r of rows) {
-    const name = r.key || "Uncategorized";
-    const b = map.get(name) ?? { name, total: 0, correct: 0 };
-    b.total += 1;
-    b.correct += r.correct ? 1 : 0;
-    map.set(name, b);
-  }
-  return [...map.values()].sort((a, b) => b.total - a.total);
-}
-
-function BreakdownTable({ title, rows }: { title: string; rows: Bucket[] }) {
-  return (
-    <div className="card p-4">
-      <h3 className="mb-3 font-semibold">{title}</h3>
-      <table className="w-full text-sm">
-        <thead className="text-left text-zinc-500">
-          <tr><th className="py-1">Name</th><th>Correct</th><th className="w-1/3">%</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((b) => {
-            const pct = Math.round((b.correct / b.total) * 100);
-            return (
-              <tr key={b.name} className="border-t border-zinc-200 dark:border-zinc-800">
-                <td className="py-1.5 pr-2">{b.name}</td>
-                <td>{b.correct}/{b.total}</td>
-                <td>
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 flex-1 rounded bg-zinc-200 dark:bg-zinc-800">
-                      <div className={`h-2 rounded ${pct >= 70 ? "bg-green-500" : pct >= 50 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="w-9 text-right tabular-nums">{pct}%</span>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 export default async function ReviewPage({ params }: { params: Promise<{ sessionId: string }> }) {
@@ -88,7 +43,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ session
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
       <div className="flex items-center gap-3">
-        <Link href="/dashboard" className="btn btn-ghost"><ArrowLeft className="h-4 w-4" /> Dashboard</Link>
+        <Link href={session.exam_id ? `/exams/${session.exam_id}` : "/tests"} className="btn btn-ghost"><ArrowLeft className="h-4 w-4" /> {session.exam_id ? "Practice exam" : "All tests"}</Link>
         <h1 className="text-xl font-semibold">Block Results</h1>
         <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs uppercase dark:bg-zinc-800">{session.mode}</span>
         <ThemeToggle className="ml-auto" />

@@ -1,28 +1,20 @@
 import Link from "next/link";
-import { LogOut } from "lucide-react";
-import ThemeToggle from "@/components/ThemeToggle";
+import { CalendarDays, Layers } from "lucide-react";
+import AppNav from "@/components/AppNav";
+import SessionList from "@/components/SessionList";
+import StartTodayButton from "@/components/StartTodayButton";
 import { query } from "@/lib/db";
+import { buildSchedule, getPlan } from "@/lib/planner";
 import { requireUser } from "@/lib/session";
+import { fmtTime, listSessions, overview } from "@/lib/stats";
 import BlockBuilder, { type Deck, type Facet } from "./BlockBuilder";
 
 export const dynamic = "force-dynamic";
 
-type Stats = { total: number; attempted: number; answered: number; correct: number; flagged: number };
-type RecentSession = {
-  id: string;
-  mode: string;
-  deck_name: string | null;
-  n: number;
-  answered: number;
-  correct: number;
-  started_at: string;
-  completed_at: string | null;
-};
-
 export default async function Dashboard() {
   const user = await requireUser();
 
-  const [decks, facets, [stats], recent] = await Promise.all([
+  const [decks, facets, stats, recent, [cards], plan] = await Promise.all([
     query<Deck>(
       `SELECT d.id, d.name, COUNT(q.id)::int AS n FROM decks d LEFT JOIN questions q ON q.deck_id = d.id
         GROUP BY d.id ORDER BY d.name`,
@@ -31,83 +23,72 @@ export default async function Dashboard() {
       `SELECT deck_id, COALESCE(subject, '') AS subject, COALESCE(system_tag, '') AS system_tag, COUNT(*)::int AS n
          FROM questions GROUP BY 1, 2, 3`,
     ),
-    query<Stats>(
-      `WITH ans AS (SELECT * FROM user_attempts WHERE user_id = $1 AND selected_label IS NOT NULL),
-            fl  AS (SELECT DISTINCT ON (question_id) is_flagged FROM user_attempts WHERE user_id = $1
-                     ORDER BY question_id, attempted_at DESC)
-       SELECT (SELECT COUNT(*) FROM questions)::int AS total,
-              (SELECT COUNT(DISTINCT question_id) FROM ans)::int AS attempted,
-              (SELECT COUNT(*) FROM ans)::int AS answered,
-              (SELECT COUNT(*) FROM ans WHERE is_correct)::int AS correct,
-              (SELECT COUNT(*) FROM fl WHERE is_flagged)::int AS flagged`,
+    overview(user),
+    listSessions(user, 5),
+    query<{ due: number; total: number }>(
+      "SELECT COUNT(*) FILTER (WHERE due <= NOW())::int AS due, COUNT(*)::int AS total FROM flashcards WHERE user_id = $1",
       [user],
     ),
-    query<RecentSession>(
-      `SELECT s.id, s.mode, d.name AS deck_name, cardinality(s.question_ids) AS n, s.started_at, s.completed_at,
-              COUNT(a.selected_label)::int AS answered, COUNT(*) FILTER (WHERE a.is_correct)::int AS correct
-         FROM quiz_sessions s
-         LEFT JOIN decks d ON d.id = s.deck_id
-         LEFT JOIN user_attempts a ON a.session_id = s.id
-        WHERE s.user_id = $1
-        GROUP BY s.id, d.name ORDER BY s.started_at DESC LIMIT 15`,
-      [user],
-    ),
+    getPlan(user),
   ]);
+  const today = plan ? (await buildSchedule(user, plan)).days[0] : null;
 
-  const accuracy = stats.answered ? Math.round((stats.correct / stats.answered) * 100) : 0;
-  const cards: [string, string][] = [
-    ["Total Questions", String(stats.total)],
-    ["Attempted", `${stats.attempted}${stats.total ? ` (${Math.round((stats.attempted / stats.total) * 100)}%)` : ""}`],
-    ["Overall Accuracy", stats.answered ? `${accuracy}%` : "—"],
+  const answered = stats.correct + stats.incorrect;
+  const tiles: [string, string][] = [
+    ["QBank used", `${stats.used}/${stats.total}${stats.total ? ` (${Math.round((stats.used / stats.total) * 100)}%)` : ""}`],
+    ["Accuracy", answered ? `${Math.round((stats.correct / answered) * 100)}%` : "—"],
+    ["Avg time / question", stats.avgTime ? fmtTime(stats.avgTime) : "—"],
     ["Flagged", String(stats.flagged)],
   ];
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">QBank</h1>
-        <span className="text-sm text-zinc-500">signed in as {user}</span>
-        <ThemeToggle className="ml-auto" />
-        <form action="/api/logout" method="post">
-          <button className="btn btn-ghost" title="Sign out"><LogOut className="h-4 w-4" /></button>
-        </form>
-      </header>
-
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {cards.map(([k, v]) => (
-          <div key={k} className="card p-4">
-            <div className="text-xs uppercase tracking-wide text-zinc-500">{k}</div>
-            <div className="mt-1 text-2xl font-semibold">{v}</div>
-          </div>
-        ))}
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <BlockBuilder decks={decks} facets={facets} />
-
-        <section className="card p-4">
-          <h2 className="mb-3 font-semibold">Recent Sessions</h2>
-          {!recent.length && <p className="text-sm text-zinc-500">No blocks yet. Build one on the left.</p>}
-          <ul className="space-y-2">
-            {recent.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{s.deck_name ?? "All decks"} · <span className="uppercase text-xs">{s.mode}</span></div>
-                  <div className="text-xs text-zinc-500">
-                    {new Date(s.started_at).toLocaleString()} · {s.answered}/{s.n} answered
-                    {s.completed_at && s.answered ? ` · ${Math.round((s.correct / s.n) * 100)}%` : ""}
-                  </div>
-                </div>
-                {s.completed_at ? (
-                  <Link className="btn btn-outline" href={`/quiz/${s.id}/review`}>Review</Link>
-                ) : (
-                  <Link className="btn btn-primary" href={`/quiz/${s.id}`}>Resume</Link>
-                )}
-              </li>
-            ))}
-          </ul>
+    <>
+      <AppNav user={user} />
+      <main className="mx-auto max-w-6xl space-y-6 p-6">
+        <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {tiles.map(([k, v]) => (
+            <div key={k} className="card p-4">
+              <div className="text-xs uppercase tracking-wide text-zinc-500">{k}</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">{v}</div>
+            </div>
+          ))}
         </section>
-      </div>
-    </main>
+
+        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+          <BlockBuilder decks={decks} facets={facets} />
+
+          <div className="space-y-6">
+            <section className="card space-y-2 p-4">
+              <h2 className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4" /> Today</h2>
+              {!plan && (
+                <p className="text-sm text-zinc-500">
+                  No study plan yet. <Link className="text-sky-600 hover:underline" href="/planner">Set your exam date</Link> to get a daily schedule.
+                </p>
+              )}
+              {plan && today && (
+                <>
+                  <ul className="list-disc pl-5 text-sm">{today.tasks.map((t) => <li key={t}>{t}</li>)}</ul>
+                  {!today.rest && today.questions > 0 && <StartTodayButton />}
+                </>
+              )}
+              {plan && !today && <p className="text-sm text-zinc-500">Your exam date has passed. <Link className="text-sky-600 hover:underline" href="/planner">Update the plan</Link>.</p>}
+              <div className="flex items-center gap-2 border-t border-zinc-200 pt-2 text-sm dark:border-zinc-800">
+                <Layers className="h-4 w-4 text-zinc-500" />
+                {cards.due} flashcard{cards.due === 1 ? "" : "s"} due
+                <Link className="btn btn-outline ml-auto py-1" href="/flashcards">{cards.due ? "Review" : "Flashcards"}</Link>
+              </div>
+            </section>
+
+            <section className="card p-4">
+              <div className="mb-3 flex items-center">
+                <h2 className="font-semibold">Recent Tests</h2>
+                <Link className="ml-auto text-sm text-sky-600 hover:underline" href="/tests">View all ({recent.total})</Link>
+              </div>
+              <SessionList rows={recent.rows} empty="No blocks yet. Build one on the left." />
+            </section>
+          </div>
+        </div>
+      </main>
+    </>
   );
 }

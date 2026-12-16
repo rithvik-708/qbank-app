@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { currentUser } from "@/lib/session";
-import { getSession } from "@/lib/quiz";
+import { answerStats, getSession, hideCorrectness, redactAttempt } from "@/lib/quiz";
 import type { Attempt, Highlight, Option } from "@/lib/types";
 
 type Body = {
@@ -71,7 +71,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sessio
     vals.push(Math.min(delta, 3600));
     sets.push(`time_spent_sec = user_attempts.time_spent_sec + $${vals.length}`);
   }
-  if (!sets.length) return NextResponse.json({ ok: true, attempt: existing ?? null });
+  const hide = hideCorrectness(session);
+  const shown = (x: Attempt | undefined) => (x && hide ? redactAttempt(x) : (x ?? null));
+  if (!sets.length) return NextResponse.json({ ok: true, attempt: shown(existing) });
 
   // Insert a blank row first so every update path is a plain UPDATE.
   await query(
@@ -86,5 +88,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sessio
     vals,
   );
   if (attempt) attempt.selected_label = attempt.selected_label?.trim() || null;
-  return NextResponse.json({ ok: true, attempt });
+  // A submitted tutor answer reveals the explanation, so the answer percentages can go with it.
+  const stats = !hide && body.selectedLabel ? (await answerStats([qid]))[qid] ?? null : undefined;
+  return NextResponse.json({ ok: true, attempt: shown(attempt), ...(stats !== undefined && { stats }) });
 }
