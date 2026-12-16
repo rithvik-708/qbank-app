@@ -7,4 +7,3 @@ next-env.d.ts
 *.tsbuildinfo
 .vercel
 .env*
-public/media/pathology-23/20932/fig_1.webp
