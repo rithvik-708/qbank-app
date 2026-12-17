@@ -19,7 +19,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/dashboard#create", label: "Create Test", Icon: PlusSquare, match: () => false },
       { href: "/tests", label: "Previous Tests", Icon: History },
       { href: "/performance", label: "Performance", Icon: BarChart3 },
-      { href: "/search", label: "Search", Icon: Search },
+      { href: "/bank", label: "Question Bank", Icon: Search },
     ],
   },
   {
